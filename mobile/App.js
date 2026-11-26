@@ -1,4 +1,4 @@
-﻿/* eslint-disable react-hooks/exhaustive-deps */
+/* eslint-disable react-hooks/exhaustive-deps */
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -39,6 +39,15 @@ const C = {
   gray: '#718078',
   border: '#D9E1DC',
   noticeBg: '#FFF0D5',
+};
+
+const WALLET_COLORS = {
+  green: C.green,
+  dark: C.green,
+  muted: C.gray,
+  bg: C.bg,
+  card: C.white,
+  border: C.border,
 };
 
 const fallbackImages = {
@@ -253,6 +262,7 @@ const UI_TEXT = {
     footerOrders: '📦 Commandes',
     footerProfile: '👤 Profil',
     footerShop: '🏪 Boutique',
+    footerWallet: '💰 Portefeuille',
     footerDeliveries: '🛵 Livraisons',
   },
 
@@ -451,6 +461,7 @@ const UI_TEXT = {
     footerOrders: '📦 Orders',
     footerProfile: '👤 Profile',
     footerShop: '🏪 Shop',
+    footerWallet: '💰 Wallet',
     footerDeliveries: '🛵 Deliveries',
   },
 };
@@ -1126,6 +1137,13 @@ export default function App() {
   const isDeliverer = !!profile && (profile.role === 'deliverer' || !!profile.deliverer_status);
   const delivererApproved =
     !!profile && profile.role === 'deliverer' && profile.deliverer_status === 'approved';
+  const canAccessWallet = !!user && (!!myShop || isDeliverer);
+
+  useEffect(() => {
+    if (screen === 'wallet' && !canAccessWallet) {
+      setScreen('home');
+    }
+  }, [screen, canAccessWallet]);
 
   useEffect(() => {
     if (!user) {
@@ -2006,7 +2024,7 @@ export default function App() {
         </ScrollView>
       )}
 
-      {screen === 'wallet' && !!user && (
+      {screen === 'wallet' && canAccessWallet && (
         <Wallet
           supabase={supabase}
           user={user}
@@ -2014,7 +2032,7 @@ export default function App() {
           myShop={myShop}
           isDeliverer={isDeliverer}
           lang={lang}
-          colors={C}
+          colors={WALLET_COLORS}
           onBack={() => setScreen('home')}
         />
       )}
@@ -2158,10 +2176,10 @@ export default function App() {
             </Text>
           </TouchableOpacity>
         )}
-        {(!!myShop || isDeliverer) && (
+        {canAccessWallet && (
           <TouchableOpacity onPress={() => setScreen('wallet')}>
             <Text style={[styles.footerText, screen === 'wallet' && styles.activeFooterText]}>
-              {lang === 'en' ? 'Wallet' : 'Portefeuille'}
+              {t.footerWallet}
             </Text>
           </TouchableOpacity>
         )}
@@ -2291,4 +2309,3 @@ const styles = StyleSheet.create({
   footerText: { color: C.gray, fontWeight: 'bold', fontSize: 12 },
   activeFooterText: { color: C.orange },
 });
-
