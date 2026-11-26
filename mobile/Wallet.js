@@ -18,6 +18,11 @@ const DEFAULT_COLORS = {
   border: '#E2E8F0',
 };
 
+const OPERATORS = [
+  { id: 'Orange Money', labelFr: 'Orange Money', labelEn: 'Orange Money' },
+  { id: 'MTN Mobile Money', labelFr: 'MTN Mobile Money', labelEn: 'MTN Mobile Money' },
+];
+
 export default function Wallet({
   supabase,
   user,
@@ -33,6 +38,7 @@ export default function Wallet({
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [orders, setOrders] = useState([]);
+  const [operator, setOperator] = useState('Orange Money');
   const [withdrawPhone, setWithdrawPhone] = useState('');
   const [withdrawAmount, setWithdrawAmount] = useState('');
   const [withdrawFeedback, setWithdrawFeedback] = useState('');
@@ -105,7 +111,9 @@ export default function Wallet({
     const amountNum = Number(String(withdrawAmount || '').replace(/\D/g, ''));
     if (cleanPhone.length < 8) {
       setWithdrawFeedback(
-        isEn ? 'Enter a valid Mobile Money number.' : 'Saisis un numero Mobile Money valide.'
+        isEn
+          ? 'Enter a valid ' + operator + ' number.'
+          : 'Saisis un numero ' + operator + ' valide.'
       );
       return;
     }
@@ -125,8 +133,20 @@ export default function Wallet({
     }
     setWithdrawFeedback(
       isEn
-        ? 'Withdrawal prepared (' + fmt(amountNum) + ' to ' + cleanPhone + ').'
-        : 'Retrait prepare (' + fmt(amountNum) + ' vers ' + cleanPhone + ').'
+        ? 'Withdrawal prepared (' +
+          fmt(amountNum) +
+          ' via ' +
+          operator +
+          ' to ' +
+          cleanPhone +
+          ').'
+        : 'Retrait prepare (' +
+          fmt(amountNum) +
+          ' via ' +
+          operator +
+          ' vers ' +
+          cleanPhone +
+          ').'
     );
   };
 
@@ -231,10 +251,46 @@ export default function Wallet({
           style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}
         >
           <Text style={[styles.sectionTitle, { color: colors.dark }]}>
-            {isEn ? 'Mobile Money Payout' : 'Demande de retrait Mobile Money'}
+            {isEn ? 'Select payout operator' : 'Choisir l operateur de retrait'}
           </Text>
+
+          <View style={styles.operatorRow}>
+            {OPERATORS.map((op) => {
+              const selected = operator === op.id;
+              return (
+                <TouchableOpacity
+                  key={op.id}
+                  onPress={() => {
+                    setOperator(op.id);
+                    setWithdrawFeedback('');
+                  }}
+                  style={[
+                    styles.operatorBtn,
+                    {
+                      borderColor: selected ? colors.green : colors.border,
+                      backgroundColor: selected ? colors.green : colors.bg,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.operatorText,
+                      { color: selected ? '#FFFFFF' : colors.dark },
+                    ]}
+                  >
+                    {isEn ? op.labelEn : op.labelFr}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
           <TextInput
-            placeholder={isEn ? 'Phone number (e.g. 6XXXXXXXX)' : 'Numero Mobile Money (ex. 6XXXXXXXX)'}
+            placeholder={
+              isEn
+                ? operator + ' number (e.g. 6XXXXXXXX)'
+                : 'Numero ' + operator + ' (ex. 6XXXXXXXX)'
+            }
             placeholderTextColor={colors.muted}
             keyboardType="phone-pad"
             value={withdrawPhone}
@@ -254,7 +310,7 @@ export default function Wallet({
             style={[styles.primaryBtn, { backgroundColor: colors.green }]}
           >
             <Text style={styles.primaryBtnText}>
-              {isEn ? 'Prepare withdrawal' : 'Preparer le retrait'}
+              {isEn ? 'Prepare ' + operator + ' payout' : 'Preparer retrait ' + operator}
             </Text>
           </TouchableOpacity>
           {withdrawFeedback !== '' && (
@@ -327,6 +383,16 @@ const styles = StyleSheet.create({
   tabBtn: { flex: 1, borderWidth: 1, borderRadius: 10, paddingVertical: 10, alignItems: 'center' },
   tabText: { fontSize: 14, fontWeight: '700' },
   sectionTitle: { fontSize: 16, fontWeight: '700', marginBottom: 10 },
+  operatorRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
+  operatorBtn: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+  },
+  operatorText: { fontSize: 12, fontWeight: '700' },
   input: {
     borderWidth: 1,
     borderRadius: 10,
