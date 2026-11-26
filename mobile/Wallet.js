@@ -29,7 +29,7 @@ function getPrefixWarning(operator, rawPhone, isEn) {
   if (local9.length < 2) return '';
   const p2 = local9.slice(0, 2);
   if (operator === 'Orange Money') {
-    const isOrange = ['69', '65'].includes(p2) || (p2 === '65' && local9[2] >= '5');
+    const isOrange = p2 === '69' || (p2 === '65' && local9[2] >= '5');
     if (!isOrange) {
       return isEn
         ? 'Note: this number does not look like a typical Orange Cameroon prefix.'
@@ -98,7 +98,7 @@ export default function Wallet({
         ordersRes = await supabase
           .from('orders')
           .select('id, status, payment_status, total, created_at')
-          .eq('user_id', user.id)
+          .eq('buyer_id', user.id)
           .order('created_at', { ascending: false })
           .limit(30);
       }
@@ -107,9 +107,9 @@ export default function Wallet({
 
       const payoutsRes = await supabase
         .from('payout_requests')
-        .select('id, operator, phone_number, amount_fcfa, status, created_at')
+        .select('id, actor_role, amount_fcfa, recipient_phone, status, provider_status, failure_reason, requested_at')
         .eq('user_id', user.id)
-        .order('created_at', { ascending: false })
+        .order('requested_at', { ascending: false })
         .limit(20);
 
       if (!payoutsRes.error) {
@@ -132,7 +132,9 @@ export default function Wallet({
     loadWalletData();
   }, [loadWalletData]);
 
-  const completedOrders = orders.filter((o) => o.status === 'completed');
+  const completedOrders = orders.filter(
+    (o) => o.status === 'completed' && o.payment_status === 'paid'
+  );
 
   const grossEarned =
     isDeliverer && !myShop
@@ -414,10 +416,10 @@ export default function Wallet({
               >
                 <View>
                   <Text style={[styles.itemTitle, { color: colors.dark }]}>
-                    {p.operator} · {p.phone_number}
+                    {(p.provider_status || 'Mobile Money')} · {p.recipient_phone}
                   </Text>
                   <Text style={[styles.metaText, { color: colors.muted }]}>
-                    {p.status}
+                    {p.status}{p.failure_reason ? ' — ' + p.failure_reason : ''}
                   </Text>
                 </View>
                 <Text style={[styles.itemAmount, { color: colors.dark }]}>
