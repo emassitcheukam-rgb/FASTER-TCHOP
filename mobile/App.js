@@ -1,4 +1,4 @@
-/* eslint-disable react-hooks/exhaustive-deps */
+﻿/* eslint-disable react-hooks/exhaustive-deps */
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -16,6 +16,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import 'react-native-url-polyfill/auto';
 import ProfileScreen from './Profil';
+import Wallet from './Wallet';
 
 const SUPABASE_URL = 'https://tafwqxkasdlgwvfzskpu.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_e4DIYodCifN1HEdSFB27AQ_titedrRW';
@@ -2005,6 +2006,19 @@ export default function App() {
         </ScrollView>
       )}
 
+      {screen === 'wallet' && !!user && (
+        <Wallet
+          supabase={supabase}
+          user={user}
+          profile={profile}
+          myShop={myShop}
+          isDeliverer={isDeliverer}
+          lang={lang}
+          colors={C}
+          onBack={() => setScreen('home')}
+        />
+      )}
+
       {screen === 'profile' && !!user && (
         <ProfileScreen
           supabase={supabase}
@@ -2144,6 +2158,13 @@ export default function App() {
             </Text>
           </TouchableOpacity>
         )}
+        {(!!myShop || isDeliverer) && (
+          <TouchableOpacity onPress={() => setScreen('wallet')}>
+            <Text style={[styles.footerText, screen === 'wallet' && styles.activeFooterText]}>
+              {lang === 'en' ? 'Wallet' : 'Portefeuille'}
+            </Text>
+          </TouchableOpacity>
+        )}
         {isDeliverer && (
           <TouchableOpacity onPress={() => setScreen('deliverer')}>
             <Text style={[styles.footerText, screen === 'deliverer' && styles.activeFooterText]}>
@@ -2270,3 +2291,4 @@ const styles = StyleSheet.create({
   footerText: { color: C.gray, fontWeight: 'bold', fontSize: 12 },
   activeFooterText: { color: C.orange },
 });
+
