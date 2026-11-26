@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -23,6 +23,30 @@ const OPERATORS = [
   { id: 'MTN Mobile Money', labelFr: 'MTN Mobile Money', labelEn: 'MTN Mobile Money' },
 ];
 
+function getPrefixWarning(operator, rawPhone, isEn) {
+  const digits = String(rawPhone || '').replace(/\D/g, '');
+  const local9 = digits.startsWith('237') && digits.length === 12 ? digits.slice(3) : digits;
+  if (local9.length < 2) return '';
+  const p2 = local9.slice(0, 2);
+  if (operator === 'Orange Money') {
+    const isOrange = ['69', '65'].includes(p2) || (p2 === '65' && local9[2] >= '5');
+    if (!isOrange) {
+      return isEn
+        ? 'Note: this number does not look like a typical Orange Cameroon prefix.'
+        : 'Note : ce numéro ne ressemble pas à un préfixe Orange Cameroun habituel.';
+    }
+  }
+  if (operator === 'MTN Mobile Money') {
+    const isMtn = ['67', '68', '65'].includes(p2);
+    if (!isMtn) {
+      return isEn
+        ? 'Note: this number does not look like a typical MTN Cameroon prefix.'
+        : 'Note : ce numéro ne ressemble pas à un préfixe MTN Cameroun habituel.';
+    }
+  }
+  return '';
+}
+
 export default function Wallet({
   supabase,
   user,
@@ -36,8 +60,10 @@ export default function Wallet({
   const isEn = lang === 'en';
   const [tab, setTab] = useState('overview');
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [orders, setOrders] = useState([]);
+  const [payouts, setPayouts] = useState([]);
   const [operator, setOperator] = useState('Orange Money');
   const [withdrawPhone, setWithdrawPhone] = useState('');
   const [withdrawAmount, setWithdrawAmount] = useState('');
@@ -53,33 +79,41 @@ export default function Wallet({
     setLoading(true);
     setErrorMsg('');
     try {
+      let ordersRes;
       if (myShop && myShop.id) {
-        const { data, error } = await supabase
+        ordersRes = await supabase
           .from('orders')
-          .select('id, status, payment_status, total, created_at')
+          .select('id, status, payment_status, total, seller_net_fcfa, deliverer_share_fcfa, fulfillment_method, deliverer_id, created_at')
           .eq('shop_id', myShop.id)
           .order('created_at', { ascending: false })
           .limit(30);
-        if (error) throw error;
-        setOrders(data || []);
       } else if (isDeliverer) {
-        const { data, error } = await supabase
+        ordersRes = await supabase
           .from('orders')
           .select('id, status, payment_status, total, deliverer_share_fcfa, created_at')
           .eq('deliverer_id', user.id)
           .order('created_at', { ascending: false })
           .limit(30);
-        if (error) throw error;
-        setOrders(data || []);
       } else {
-        const { data, error } = await supabase
+        ordersRes = await supabase
           .from('orders')
           .select('id, status, payment_status, total, created_at')
           .eq('user_id', user.id)
           .order('created_at', { ascending: false })
           .limit(30);
-        if (error) throw error;
-        setOrders(data || []);
+      }
+      if (ordersRes.error) throw ordersRes.error;
+      setOrders(ordersRes.data || []);
+
+      const payoutsRes = await supabase
+        .from('payout_requests')
+        .select('id, operator, phone_number, amount_fcfa, status, created_at')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(20);
+
+      if (!payoutsRes.error) {
+        setPayouts(payoutsRes.data || []);
       }
     } catch (e) {
       setErrorMsg(
@@ -100,20 +134,38 @@ export default function Wallet({
 
   const completedOrders = orders.filter((o) => o.status === 'completed');
 
-  const availableBalance =
+  const grossEarned =
     isDeliverer && !myShop
       ? completedOrders.reduce((sum, o) => sum + Number(o.deliverer_share_fcfa || 0), 0)
+      : myShop
+      ? completedOrders.reduce(
+          (sum, o) =>
+            sum +
+            Number(o.seller_net_fcfa || o.total || 0) +
+            (o.fulfillment_method === 'delivery' && !o.deliverer_id
+              ? Number(o.deliverer_share_fcfa || 0)
+              : 0),
+          0
+        )
       : completedOrders.reduce((sum, o) => sum + Number(o.total || 0), 0);
 
-  const handleWithdrawPreview = () => {
+  const reservedPayouts = payouts
+    .filter((p) => ['pending', 'approved', 'paid'].includes(p.status))
+    .reduce((sum, p) => sum + Number(p.amount_fcfa || 0), 0);
+
+  const availableBalance = Math.max(grossEarned - reservedPayouts, 0);
+  const prefixWarning = getPrefixWarning(operator, withdrawPhone, isEn);
+
+  const handleWithdrawSubmit = async () => {
     setWithdrawFeedback('');
     const cleanPhone = String(withdrawPhone || '').replace(/\D/g, '');
     const amountNum = Number(String(withdrawAmount || '').replace(/\D/g, ''));
+
     if (cleanPhone.length < 8) {
       setWithdrawFeedback(
         isEn
           ? 'Enter a valid ' + operator + ' number.'
-          : 'Saisis un numero ' + operator + ' valide.'
+          : 'Saisis un numéro ' + operator + ' valide.'
       );
       return;
     }
@@ -127,27 +179,38 @@ export default function Wallet({
       setWithdrawFeedback(
         isEn
           ? 'Amount exceeds available balance (' + fmt(availableBalance) + ').'
-          : 'Le montant depasse le solde disponible (' + fmt(availableBalance) + ').'
+          : 'Le montant dépasse le solde disponible (' + fmt(availableBalance) + ').'
       );
       return;
     }
-    setWithdrawFeedback(
-      isEn
-        ? 'Withdrawal prepared (' +
-          fmt(amountNum) +
-          ' via ' +
-          operator +
-          ' to ' +
-          cleanPhone +
-          ').'
-        : 'Retrait prepare (' +
-          fmt(amountNum) +
-          ' via ' +
-          operator +
-          ' vers ' +
-          cleanPhone +
-          ').'
-    );
+
+    setSubmitting(true);
+    try {
+      const { error } = await supabase.rpc('request_payout', {
+        p_operator: operator,
+        p_phone: cleanPhone,
+        p_amount: amountNum,
+      });
+      if (error) throw error;
+
+      setWithdrawAmount('');
+      setWithdrawFeedback(
+        isEn
+          ? 'Withdrawal request submitted (' + fmt(amountNum) + ' via ' + operator + ').'
+          : 'Demande de retrait enregistrée (' + fmt(amountNum) + ' via ' + operator + ').'
+      );
+      await loadWalletData();
+    } catch (e) {
+      setWithdrawFeedback(
+        e && e.message
+          ? e.message
+          : isEn
+          ? 'Could not submit withdrawal request.'
+          : 'Impossible d’enregistrer la demande de retrait.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const roleLabel = myShop
@@ -160,7 +223,7 @@ export default function Wallet({
       : 'Portefeuille Livreur'
     : isEn
     ? 'Account Activity'
-    : 'Activite du compte';
+    : 'Activité du compte';
 
   return (
     <ScrollView style={[styles.container, { backgroundColor: colors.bg }]}>
@@ -189,7 +252,7 @@ export default function Wallet({
         ]}
       >
         <Text style={[styles.cardLabel, { color: colors.muted }]}>
-          {isEn ? 'Completed balance' : 'Solde (commandes livrees)'}
+          {isEn ? 'Available balance' : 'Solde disponible'}
         </Text>
         {loading ? (
           <ActivityIndicator color={colors.green} style={{ marginVertical: 10 }} />
@@ -200,8 +263,8 @@ export default function Wallet({
         )}
         <Text style={[styles.metaText, { color: colors.muted }]}>
           {isEn
-            ? completedOrders.length + ' completed order(s) out of ' + orders.length + ' loaded'
-            : completedOrders.length + ' commande(s) livree(s) sur ' + orders.length + ' chargee(s)'}
+            ? completedOrders.length + ' completed order(s) · ' + fmt(reservedPayouts) + ' in payouts'
+            : completedOrders.length + ' commande(s) livrée(s) · ' + fmt(reservedPayouts) + ' en retrait'}
         </Text>
       </View>
 
@@ -251,7 +314,7 @@ export default function Wallet({
           style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}
         >
           <Text style={[styles.sectionTitle, { color: colors.dark }]}>
-            {isEn ? 'Select payout operator' : 'Choisir l operateur de retrait'}
+            {isEn ? 'Select payout operator' : "Choisir l'opérateur de retrait"}
           </Text>
 
           <View style={styles.operatorRow}>
@@ -289,7 +352,7 @@ export default function Wallet({
             placeholder={
               isEn
                 ? operator + ' number (e.g. 6XXXXXXXX)'
-                : 'Numero ' + operator + ' (ex. 6XXXXXXXX)'
+                : 'Numéro ' + operator + ' (ex. 6XXXXXXXX)'
             }
             placeholderTextColor={colors.muted}
             keyboardType="phone-pad"
@@ -297,6 +360,9 @@ export default function Wallet({
             onChangeText={setWithdrawPhone}
             style={[styles.input, { borderColor: colors.border, color: colors.dark }]}
           />
+          {prefixWarning !== '' && (
+            <Text style={[styles.warnText, { color: '#B45309' }]}>{prefixWarning}</Text>
+          )}
           <TextInput
             placeholder={isEn ? 'Amount in FCFA' : 'Montant en FCFA'}
             placeholderTextColor={colors.muted}
@@ -306,11 +372,21 @@ export default function Wallet({
             style={[styles.input, { borderColor: colors.border, color: colors.dark }]}
           />
           <TouchableOpacity
-            onPress={handleWithdrawPreview}
-            style={[styles.primaryBtn, { backgroundColor: colors.green }]}
+            onPress={handleWithdrawSubmit}
+            disabled={submitting}
+            style={[
+              styles.primaryBtn,
+              { backgroundColor: colors.green, opacity: submitting ? 0.6 : 1 },
+            ]}
           >
             <Text style={styles.primaryBtnText}>
-              {isEn ? 'Prepare ' + operator + ' payout' : 'Preparer retrait ' + operator}
+              {submitting
+                ? isEn
+                  ? 'Sending...'
+                  : 'Envoi...'
+                : isEn
+                ? 'Request ' + operator + ' payout'
+                : 'Demander retrait ' + operator}
             </Text>
           </TouchableOpacity>
           {withdrawFeedback !== '' && (
@@ -324,11 +400,39 @@ export default function Wallet({
           style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}
         >
           <Text style={[styles.sectionTitle, { color: colors.dark }]}>
-            {isEn ? 'Recent orders' : 'Commandes recentes'}
+            {isEn ? 'Payout requests' : 'Demandes de retrait'}
+          </Text>
+          {payouts.length === 0 ? (
+            <Text style={[styles.metaText, { color: colors.muted, marginBottom: 12 }]}>
+              {isEn ? 'No payout requests yet.' : 'Aucune demande de retrait pour le moment.'}
+            </Text>
+          ) : (
+            payouts.map((p) => (
+              <View
+                key={p.id}
+                style={[styles.rowItem, { borderBottomColor: colors.border }]}
+              >
+                <View>
+                  <Text style={[styles.itemTitle, { color: colors.dark }]}>
+                    {p.operator} · {p.phone_number}
+                  </Text>
+                  <Text style={[styles.metaText, { color: colors.muted }]}>
+                    {p.status}
+                  </Text>
+                </View>
+                <Text style={[styles.itemAmount, { color: colors.dark }]}>
+                  {fmt(p.amount_fcfa)}
+                </Text>
+              </View>
+            ))
+          )}
+
+          <Text style={[styles.sectionTitle, { color: colors.dark, marginTop: 14 }]}>
+            {isEn ? 'Recent orders' : 'Commandes récentes'}
           </Text>
           {orders.length === 0 ? (
             <Text style={[styles.metaText, { color: colors.muted }]}>
-              {isEn ? 'No orders found.' : 'Aucune commande trouvee.'}
+              {isEn ? 'No orders found.' : 'Aucune commande trouvée.'}
             </Text>
           ) : (
             orders.map((item) => {
@@ -401,6 +505,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     fontSize: 14,
   },
+  warnText: { fontSize: 12, marginBottom: 8 },
   primaryBtn: { borderRadius: 10, paddingVertical: 12, alignItems: 'center' },
   primaryBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
   feedbackText: { fontSize: 12, marginTop: 10 },
