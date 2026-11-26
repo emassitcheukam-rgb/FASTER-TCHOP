@@ -76,11 +76,17 @@ export default function Wallet({
         setOrders(data || []);
       }
     } catch (e) {
-      setErrorMsg(e && e.message ? e.message : (isEn ? 'Unable to load wallet.' : 'Impossible de charger le portefeuille.'));
+      setErrorMsg(
+        e && e.message
+          ? e.message
+          : isEn
+          ? 'Unable to load wallet.'
+          : 'Impossible de charger le portefeuille.'
+      );
     } finally {
       setLoading(false);
     }
-  }, [supabase, user, myShop, isDeliverer]);
+  }, [supabase, user, myShop, isDeliverer, isEn]);
 
   useEffect(() => {
     loadWalletData();
@@ -88,42 +94,53 @@ export default function Wallet({
 
   const completedOrders = orders.filter((o) => o.status === 'completed');
 
-  const availableBalance = isDeliverer && !myShop
-    ? completedOrders.reduce((sum, o) => sum + Number(o.deliverer_share_fcfa || 0), 0)
-    : completedOrders.reduce((sum, o) => sum + Number(o.total || 0), 0);
+  const availableBalance =
+    isDeliverer && !myShop
+      ? completedOrders.reduce((sum, o) => sum + Number(o.deliverer_share_fcfa || 0), 0)
+      : completedOrders.reduce((sum, o) => sum + Number(o.total || 0), 0);
 
   const handleWithdrawPreview = () => {
     setWithdrawFeedback('');
     const cleanPhone = String(withdrawPhone || '').replace(/\D/g, '');
     const amountNum = Number(String(withdrawAmount || '').replace(/\D/g, ''));
     if (cleanPhone.length < 8) {
-      setWithdrawFeedback(isEn ? 'Enter a valid Mobile Money number.' : 'Saisis un numéro Mobile Money valide.');
+      setWithdrawFeedback(
+        isEn ? 'Enter a valid Mobile Money number.' : 'Saisis un numero Mobile Money valide.'
+      );
       return;
     }
     if (!amountNum || amountNum <= 0) {
-      setWithdrawFeedback(isEn ? 'Enter a valid amount in FCFA.' : 'Saisis un montant valide en FCFA.');
+      setWithdrawFeedback(
+        isEn ? 'Enter a valid amount in FCFA.' : 'Saisis un montant valide en FCFA.'
+      );
       return;
     }
     if (amountNum > availableBalance) {
       setWithdrawFeedback(
         isEn
-          ? Amount exceeds available balance ().
-          : Le montant dépasse le solde disponible ().
+          ? 'Amount exceeds available balance (' + fmt(availableBalance) + ').'
+          : 'Le montant depasse le solde disponible (' + fmt(availableBalance) + ').'
       );
       return;
     }
     setWithdrawFeedback(
       isEn
-        ? Withdrawal request prepared ( to ). Connect payout RPC/Edge Function to execute.
-        : Demande prête ( vers ). Branche la RPC ou Edge Function de retrait pour exécuter.
+        ? 'Withdrawal prepared (' + fmt(amountNum) + ' to ' + cleanPhone + ').'
+        : 'Retrait prepare (' + fmt(amountNum) + ' vers ' + cleanPhone + ').'
     );
   };
 
   const roleLabel = myShop
-    ? (isEn ? Shop:  : Boutique : )
+    ? isEn
+      ? 'Shop: ' + (myShop.name || 'Partner')
+      : 'Boutique : ' + (myShop.name || 'Partenaire')
     : isDeliverer
-    ? (isEn ? 'Deliverer Wallet' : 'Portefeuille Livreur')
-    : (isEn ? 'Account Activity' : 'Activité du compte');
+    ? isEn
+      ? 'Deliverer Wallet'
+      : 'Portefeuille Livreur'
+    : isEn
+    ? 'Account Activity'
+    : 'Activite du compte';
 
   return (
     <ScrollView style={[styles.container, { backgroundColor: colors.bg }]}>
@@ -131,7 +148,10 @@ export default function Wallet({
         <Text style={[styles.title, { color: colors.dark }]}>
           {isEn ? 'Wallet' : 'Portefeuille'}
         </Text>
-        <TouchableOpacity onPress={loadWalletData} style={[styles.refreshBtn, { borderColor: colors.border }]}>
+        <TouchableOpacity
+          onPress={loadWalletData}
+          style={[styles.refreshBtn, { borderColor: colors.border }]}
+        >
           <Text style={[styles.refreshText, { color: colors.dark }]}>
             {isEn ? 'Refresh' : 'Actualiser'}
           </Text>
@@ -139,12 +159,17 @@ export default function Wallet({
       </View>
 
       <Text style={[styles.subtitle, { color: colors.muted }]}>
-        {roleLabel} {profile && profile.full_name ? •  : ''}
+        {roleLabel} {profile && profile.full_name ? ' - ' + profile.full_name : ''}
       </Text>
 
-      <View style={[styles.balanceCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <View
+        style={[
+          styles.balanceCard,
+          { backgroundColor: colors.card, borderColor: colors.border },
+        ]}
+      >
         <Text style={[styles.cardLabel, { color: colors.muted }]}>
-          {isEn ? 'Completed balance' : 'Solde (commandes livrées)'}
+          {isEn ? 'Completed balance' : 'Solde (commandes livrees)'}
         </Text>
         {loading ? (
           <ActivityIndicator color={colors.green} style={{ marginVertical: 10 }} />
@@ -155,8 +180,8 @@ export default function Wallet({
         )}
         <Text style={[styles.metaText, { color: colors.muted }]}>
           {isEn
-            ? ${completedOrders.length} completed order(s) out of  loaded
-            : ${completedOrders.length} commande(s) livrée(s) sur  chargée(s)}
+            ? completedOrders.length + ' completed order(s) out of ' + orders.length + ' loaded'
+            : completedOrders.length + ' commande(s) livree(s) sur ' + orders.length + ' chargee(s)'}
         </Text>
       </View>
 
@@ -165,9 +190,15 @@ export default function Wallet({
           onPress={() => setTab('overview')}
           style={[
             styles.tabBtn,
-            { borderColor: colors.border, backgroundColor: tab === 'overview' ? colors.green : colors.card },
-          ]}>
-          <Text style={[styles.tabText, { color: tab === 'overview' ? '#FFFFFF' : colors.dark }]}>
+            {
+              borderColor: colors.border,
+              backgroundColor: tab === 'overview' ? colors.green : colors.card,
+            },
+          ]}
+        >
+          <Text
+            style={[styles.tabText, { color: tab === 'overview' ? '#FFFFFF' : colors.dark }]}
+          >
             {isEn ? 'Withdraw' : 'Retrait'}
           </Text>
         </TouchableOpacity>
@@ -175,9 +206,15 @@ export default function Wallet({
           onPress={() => setTab('history')}
           style={[
             styles.tabBtn,
-            { borderColor: colors.border, backgroundColor: tab === 'history' ? colors.green : colors.card },
-          ]}>
-          <Text style={[styles.tabText, { color: tab === 'history' ? '#FFFFFF' : colors.dark }]}>
+            {
+              borderColor: colors.border,
+              backgroundColor: tab === 'history' ? colors.green : colors.card,
+            },
+          ]}
+        >
+          <Text
+            style={[styles.tabText, { color: tab === 'history' ? '#FFFFFF' : colors.dark }]}
+          >
             {isEn ? 'History' : 'Historique'}
           </Text>
         </TouchableOpacity>
@@ -190,12 +227,14 @@ export default function Wallet({
       )}
 
       {tab === 'overview' ? (
-        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View
+          style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}
+        >
           <Text style={[styles.sectionTitle, { color: colors.dark }]}>
             {isEn ? 'Mobile Money Payout' : 'Demande de retrait Mobile Money'}
           </Text>
           <TextInput
-            placeholder={isEn ? 'Phone number (e.g. 6XXXXXXXX)' : 'Numéro Mobile Money (ex. 6XXXXXXXX)'}
+            placeholder={isEn ? 'Phone number (e.g. 6XXXXXXXX)' : 'Numero Mobile Money (ex. 6XXXXXXXX)'}
             placeholderTextColor={colors.muted}
             keyboardType="phone-pad"
             value={withdrawPhone}
@@ -212,38 +251,48 @@ export default function Wallet({
           />
           <TouchableOpacity
             onPress={handleWithdrawPreview}
-            style={[styles.primaryBtn, { backgroundColor: colors.green }]}>
+            style={[styles.primaryBtn, { backgroundColor: colors.green }]}
+          >
             <Text style={styles.primaryBtnText}>
-              {isEn ? 'Prepare withdrawal' : 'Préparer le retrait'}
+              {isEn ? 'Prepare withdrawal' : 'Preparer le retrait'}
             </Text>
           </TouchableOpacity>
           {withdrawFeedback !== '' && (
-            <Text style={[styles.feedbackText, { color: colors.dark }]}>{withdrawFeedback}</Text>
+            <Text style={[styles.feedbackText, { color: colors.dark }]}>
+              {withdrawFeedback}
+            </Text>
           )}
         </View>
       ) : (
-        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View
+          style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}
+        >
           <Text style={[styles.sectionTitle, { color: colors.dark }]}>
-            {isEn ? 'Recent orders' : 'Commandes récentes'}
+            {isEn ? 'Recent orders' : 'Commandes recentes'}
           </Text>
           {orders.length === 0 ? (
             <Text style={[styles.metaText, { color: colors.muted }]}>
-              {isEn ? 'No orders found.' : 'Aucune commande trouvée.'}
+              {isEn ? 'No orders found.' : 'Aucune commande trouvee.'}
             </Text>
           ) : (
             orders.map((item) => {
               const lineAmount = isDeliverer && !myShop ? item.deliverer_share_fcfa : item.total;
               return (
-                <View key={item.id} style={[styles.rowItem, { borderBottomColor: colors.border }]}>
+                <View
+                  key={item.id}
+                  style={[styles.rowItem, { borderBottomColor: colors.border }]}
+                >
                   <View>
                     <Text style={[styles.itemTitle, { color: colors.dark }]}>
                       #{String(item.id).slice(0, 8)}
                     </Text>
                     <Text style={[styles.metaText, { color: colors.muted }]}>
-                      {item.status || 'pending'} • {item.payment_status || 'unpaid'}
+                      {(item.status || 'pending') + ' - ' + (item.payment_status || 'unpaid')}
                     </Text>
                   </View>
-                  <Text style={[styles.itemAmount, { color: colors.dark }]}>{fmt(lineAmount)}</Text>
+                  <Text style={[styles.itemAmount, { color: colors.dark }]}>
+                    {fmt(lineAmount)}
+                  </Text>
                 </View>
               );
             })
@@ -254,7 +303,7 @@ export default function Wallet({
       {typeof onBack === 'function' && (
         <TouchableOpacity onPress={onBack} style={styles.backBtn}>
           <Text style={[styles.backText, { color: colors.muted }]}>
-            {isEn ? '← Back' : '← Retour'}
+            {isEn ? 'Back' : 'Retour'}
           </Text>
         </TouchableOpacity>
       )}
@@ -278,13 +327,26 @@ const styles = StyleSheet.create({
   tabBtn: { flex: 1, borderWidth: 1, borderRadius: 10, paddingVertical: 10, alignItems: 'center' },
   tabText: { fontSize: 14, fontWeight: '700' },
   sectionTitle: { fontSize: 16, fontWeight: '700', marginBottom: 10 },
-  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 10, fontSize: 14 },
+  input: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 10,
+    fontSize: 14,
+  },
   primaryBtn: { borderRadius: 10, paddingVertical: 12, alignItems: 'center' },
   primaryBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
   feedbackText: { fontSize: 12, marginTop: 10 },
   errorBox: { backgroundColor: '#FEE2E2', padding: 10, borderRadius: 8, marginBottom: 12 },
   errorText: { color: '#991B1B', fontSize: 13 },
-  rowItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1 },
+  rowItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+  },
   itemTitle: { fontSize: 14, fontWeight: '700' },
   itemAmount: { fontSize: 14, fontWeight: '700' },
   backBtn: { paddingVertical: 14, alignItems: 'center', marginBottom: 24 },
