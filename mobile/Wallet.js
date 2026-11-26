@@ -83,21 +83,21 @@ export default function Wallet({
       if (myShop && myShop.id) {
         ordersRes = await supabase
           .from('orders')
-          .select('id, status, payment_status, total, seller_net_fcfa, deliverer_share_fcfa, fulfillment_method, deliverer_id, created_at')
+          .select('id, status, payment_status, total_fcfa, seller_net_fcfa, deliverer_share_fcfa, fulfillment_method, deliverer_id, created_at')
           .eq('shop_id', myShop.id)
           .order('created_at', { ascending: false })
           .limit(30);
       } else if (isDeliverer) {
         ordersRes = await supabase
           .from('orders')
-          .select('id, status, payment_status, total, deliverer_share_fcfa, created_at')
+          .select('id, status, payment_status, total_fcfa, deliverer_share_fcfa, created_at')
           .eq('deliverer_id', user.id)
           .order('created_at', { ascending: false })
           .limit(30);
       } else {
         ordersRes = await supabase
           .from('orders')
-          .select('id, status, payment_status, total, created_at')
+          .select('id, status, payment_status, total_fcfa, created_at')
           .eq('buyer_id', user.id)
           .order('created_at', { ascending: false })
           .limit(30);
@@ -143,13 +143,13 @@ export default function Wallet({
       ? completedOrders.reduce(
           (sum, o) =>
             sum +
-            Number(o.seller_net_fcfa || o.total || 0) +
+            Number(o.seller_net_fcfa || o.total_fcfa || 0) +
             (o.fulfillment_method === 'delivery' && !o.deliverer_id
               ? Number(o.deliverer_share_fcfa || 0)
               : 0),
           0
         )
-      : completedOrders.reduce((sum, o) => sum + Number(o.total || 0), 0);
+      : completedOrders.reduce((sum, o) => sum + Number(o.total_fcfa || 0), 0);
 
   const reservedPayouts = payouts
     .filter((p) => ['pending', 'approved', 'paid'].includes(p.status))
@@ -438,7 +438,7 @@ export default function Wallet({
             </Text>
           ) : (
             orders.map((item) => {
-              const lineAmount = isDeliverer && !myShop ? item.deliverer_share_fcfa : item.total;
+              const lineAmount = isDeliverer && !myShop ? item.deliverer_share_fcfa : item.total_fcfa;
               return (
                 <View
                   key={item.id}
